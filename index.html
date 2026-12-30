@@ -7,7 +7,7 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/epubjs/dist/epub.min.js"></script>
   <style>
-    :root { --bg: #faf7f0; --fg: #1d1b18; --bar: #efe9dc; --font-size: 100%; }
+    :root { --bg: #faf7f0; --fg: #1d1b18; --bar: #efe9dc; }
     body.dark { --bg: #141416; --fg: #eceae4; --bar: #1f1f24; }
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--fg); font-family: system-ui, sans-serif; height: 100dvh; display: flex; flex-direction: column; }
@@ -49,18 +49,60 @@
   </footer>
 
   <script>
-    const book = ePub("./Fanzine.epub");
+    const book = ePub("./fanzine.epub");
     const rendition = book.renderTo("viewer", { width: "100%", height: "100%", spread: "none" });
 
     let fontSize = Number(localStorage.getItem("epub_fs")) || 100;
     let isDark = localStorage.getItem("epub_dark") === "1";
 
+    const PALETTES = {
+      light: { bg: "#faf7f0", fg: "#1d1b18", muted: "#5c574f" },
+      dark:  { bg: "#141416", fg: "#eceae4", muted: "#b5b0a6" }
+    };
+
+    rendition.themes.register("light", {
+      body: { background: PALETTES.light.bg, color: PALETTES.light.fg }
+    });
+    rendition.themes.register("dark", {
+      body: { background: PALETTES.dark.bg, color: PALETTES.dark.fg }
+    });
+
+    function applyBookOverride(contents) {
+      const doc = contents.document;
+      const pal = isDark ? PALETTES.dark : PALETTES.light;
+      let style = doc.getElementById("fanzine-theme-override");
+      if (!style) {
+        style = doc.createElement("style");
+        style.id = "fanzine-theme-override";
+        doc.head.appendChild(style);
+      }
+      style.textContent = `
+        html, body {
+          background: ${pal.bg} !important;
+          color: ${pal.fg} !important;
+        }
+        p, div, span, h1, h2, h3, h4, li, blockquote {
+          background-color: transparent !important;
+          max-width: 100% !important;
+        }
+        .c4, .c5, .c6, .c11, .c13, .c14, .c15 {
+          color: color-mix(in srgb, ${pal.fg} 62%, ${pal.bg}) !important;
+        }
+        img, svg {
+          max-width: 100% !important;
+          height: auto !important;
+        }
+      `;
+    }
+
+    rendition.hooks.content.register(applyBookOverride);
+
     const applyTheme = () => {
+      const mode = isDark ? "dark" : "light";
       document.body.classList.toggle("dark", isDark);
-      rendition.themes.register("light", { body: { background: "#faf7f0", color: "#1d1b18" } });
-      rendition.themes.register("dark", { body: { background: "#141416", color: "#eceae4" } });
-      rendition.themes.select(isDark ? "dark" : "light");
+      rendition.themes.select(mode);
       rendition.themes.fontSize(fontSize + "%");
+      rendition.getContents().forEach(applyBookOverride);
       localStorage.setItem("epub_fs", fontSize);
       localStorage.setItem("epub_dark", isDark ? "1" : "0");
     };
